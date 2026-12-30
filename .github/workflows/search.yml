@@ -1,0 +1,33 @@
+name: search
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/search.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: RarityCore
+        run: |
+          git clone https://github.com/Yanbwe/RarityCore rc
+          cd rc
+          git checkout 6606ee695c2eede8d16afc350fe3d7d9d62357ba
+          chmod +x gradlew
+          ./gradlew build publishToMavenLocal -x test --no-configuration-cache
+      - name: SearchCarefully
+        run: |
+          git clone https://github.com/yanbwe/SearchCarefully sc
+          cd sc
+          git checkout ad69113b856f1b2671d1c4b75aa1c9f0800daef1
+          chmod +x gradlew
+          ./gradlew build -Praritycore_version=1211.14.10 --no-configuration-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: search-mods
+          path: |
+            rc/build/libs/*.jar
+            sc/build/libs/*.jar
