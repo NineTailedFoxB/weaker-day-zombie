@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -19,10 +19,57 @@ jobs:
           chmod +x gradlew
           ./gradlew build publishToMavenLocal -x test --no-configuration-cache
       - name: SearchCarefully
+        env:
+          PORT: |
+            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
         run: |
           git clone https://github.com/yanbwe/SearchCarefully sc
           cd sc
           git checkout ad69113b856f1b2671d1c4b75aa1c9f0800daef1
+          echo "$PORT" | base64 -d | gunzip > ../port.patch
+          git apply ../port.patch
           chmod +x gradlew
           ./gradlew build -Praritycore_version=1211.14.10 --no-configuration-cache
       - uses: actions/upload-artifact@v4
