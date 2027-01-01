@@ -1,0 +1,123 @@
+name: animal
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/animal.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+      - name: Write source
+        run: |
+          set -e
+          mkdir -p aw && cd aw
+          cat > settings.gradle <<'END'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.neoforged.net/releases' }
+              }
+          }
+          rootProject.name = 'animalwallfix'
+          END
+          cat > build.gradle <<'END'
+          plugins {
+              id 'java-library'
+              id 'net.neoforged.moddev' version '2.0.140'
+          }
+          version = '1.0.0'
+          group = 'local.animalwallfix'
+          base { archivesName = 'animalwallfix-neoforge-1.21.1' }
+          java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+          tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+          neoForge {
+              version = '21.1.220'
+              mods { animalwallfix { sourceSet sourceSets.main } }
+          }
+          END
+          mkdir -p src/main/resources/META-INF
+          cat > src/main/resources/META-INF/neoforge.mods.toml <<'END'
+          modLoader="javafml"
+          loaderVersion="[4,)"
+          license="MIT"
+
+          [[mods]]
+          modId="animalwallfix"
+          version="1.0.0"
+          displayName="Animal Wall Fix"
+          description="Animals whose head only clips the edge of a block take no suffocation damage."
+
+          [[dependencies.animalwallfix]]
+          modId="minecraft"
+          type="required"
+          versionRange="[1.21.1,1.21.2)"
+          ordering="NONE"
+          side="BOTH"
+          END
+          mkdir -p src/main/java/local/animalwallfix
+          cat > src/main/java/local/animalwallfix/AnimalWallFix.java <<'END'
+          package local.animalwallfix;
+
+          import net.minecraft.core.BlockPos;
+          import net.minecraft.world.damagesource.DamageTypes;
+          import net.minecraft.world.entity.LivingEntity;
+          import net.minecraft.world.entity.ambient.AmbientCreature;
+          import net.minecraft.world.entity.animal.Animal;
+          import net.minecraft.world.entity.animal.WaterAnimal;
+          import net.minecraft.world.level.Level;
+          import net.minecraft.world.level.block.state.BlockState;
+          import net.minecraft.world.phys.AABB;
+          import net.minecraft.world.phys.Vec3;
+          import net.neoforged.fml.common.Mod;
+          import net.neoforged.neoforge.common.NeoForge;
+          import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+
+          @Mod("animalwallfix")
+          public class AnimalWallFix {
+              public AnimalWallFix() {
+                  NeoForge.EVENT_BUS.addListener(AnimalWallFix::onDamage);
+              }
+
+              private static void onDamage(LivingIncomingDamageEvent event) {
+                  LivingEntity entity = event.getEntity();
+                  if (entity.level().isClientSide() || !event.getSource().is(DamageTypes.IN_WALL)) {
+                      return;
+                  }
+                  boolean animal = entity instanceof Animal || entity instanceof WaterAnimal
+                          || entity instanceof AmbientCreature;
+                  if (animal && !headIsBuried(entity)) {
+                      event.setCanceled(true);
+                  }
+              }
+
+              /** True only when the centre of the head is inside a suffocating block. */
+              private static boolean headIsBuried(LivingEntity entity) {
+                  Level level = entity.level();
+                  Vec3 eye = entity.getEyePosition();
+                  BlockPos pos = BlockPos.containing(eye);
+                  BlockState state = level.getBlockState(pos);
+                  if (!state.isSuffocating(level, pos)) {
+                      return false;
+                  }
+                  for (AABB box : state.getCollisionShape(level, pos).toAabbs()) {
+                      if (box.move(pos).contains(eye)) {
+                          return true;
+                      }
+                  }
+                  return false;
+              }
+          }
+          END
+      - name: Build
+        run: cd aw && gradle build --stacktrace --no-configuration-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animal-fix
+          path: aw/build/libs/*.jar
